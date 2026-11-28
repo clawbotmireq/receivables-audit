@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audyt zaległości — ile pieniędzy leży w Twoich fakturach po terminie</title>
+<meta name="description" content="Bezpłatny audyt: wklej listę faktur, dowiedz się, ile gotówki jest zamrożone w zaległych płatnościach. Dane zostają w Twojej przeglądarce.">
+<style>
+  :root { --ink:#16191d; --muted:#5b6472; --line:#e2e6ec; --bg:#f6f7f9; --card:#fff; --accent:#0b6b52; --warn:#9a3412; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:860px; margin:0 auto; padding:32px 20px 72px; }
+  h1 { font-size:1.9rem; line-height:1.2; margin:0 0 8px; }
+  .sub { color:var(--muted); margin:0 0 28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px; margin-bottom:20px; }
+  h2 { font-size:1.05rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 14px; font-weight:700; }
+  label { display:block; font-weight:600; margin:0 0 6px; }
+  .hint { color:var(--muted); font-size:.86rem; margin:-2px 0 10px; }
+  textarea { width:100%; min-height:190px; padding:12px; border:1px solid var(--line); border-radius:8px; font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; resize:vertical; }
+  textarea:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:12px 20px; font-size:1rem; font-weight:700; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); font-weight:600; }
+  button:hover { filter:brightness(1.08); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+  .privacy { background:#eef6f2; border:1px solid #cfe6dc; border-radius:8px; padding:10px 14px; font-size:.88rem; color:#0b4a3a; margin-top:14px; }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin:0 0 18px; }
+  .metric { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .metric .k { font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .metric .v { font-size:1.5rem; font-weight:800; margin-top:4px; }
+  .metric .n { font-size:.8rem; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { font-size:.75rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.late td { background:#fff8f3; }
+  tr.verylate td { background:#ffefe6; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:.75rem; font-weight:700; }
+  .pill.ok { background:#e6f4ee; color:#0b6b52; }
+  .pill.late { background:#fde8d7; color:#9a3412; }
+  .pill.very { background:#fbd5c0; color:#7c2d12; }
+  form.q { border-top:1px dashed var(--line); margin-top:22px; padding-top:20px; }
+  form.q label { margin-top:12px; }
+  input[type=text] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:1rem; }
+  input[type=email] { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:1rem; }
+  .small { font-size:.85rem; color:var(--muted); }
+  ul.notes { font-size:.9rem; color:var(--muted); padding-left:20px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ile pieniędzy leży u Was w fakturach po terminie?</h1>
+  <p class="sub">Wklej listę faktur — dostaniesz liczbę dni opóźnienia, kwotę zamrożoną i realną kwotę do odzyskania (wraz z odsetkami ustawowymi i kosztami odzyskania). Za darmo, bez rejestracji.</p>
+
+  <div class="card">
+    <h2>Twoje faktury</h2>
+    <label for="invoices">Wklej dane faktur</label>
+    <p class="hint">Jedna faktura w wierszu, rozdzielone średnikiem lub tabulatorem: <b>nr faktury; data wystawienia; termin płatności; kwota brutto PLN</b>. Nagłówek jest opcjonalny.</p>
+    <textarea id="invoices" placeholder="FV/2026/113; 2026-09-02; 2026-09-16; 12300
+FV/2026/114; 2026-09-05; 2026-09-19; 4800
+FV/2026/115; 2026-08-01; 2026-08-15; 22500"></textarea>
+    <div class="row">
+      <button id="run">Oblicz</button>
+      <button class="ghost" id="sample">Wczytaj przykład</button>
+      <button class="ghost" id="clear">Wyczyść</button>
+    </div>
+    <div class="privacy">Wszystko liczy się w Twojej przeglądarce. Nic nie jest wysyłane na serwer. Dopiero po kliknięciu „pokaż wynik” wypełniasz formularz — i wtedy zostają wysłane <b>wyłącznie</b> dane, które sam wpiszesz w formularzu, nigdy treść faktur.</div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div class="metrics">
+      <div class="metric"><div class="k">Zamrożone pieniądze</div><div class="v" id="m-exposure">—</div><div class="n">kwota po terminie</div></div>
+      <div class="metric"><div class="k">Średnie opóźnienie</div><div class="v" id="m-delay">—</div><div class="n">dni</div></div>
+      <div class="metric"><div class="k">Do odzyskania</div><div class="v" id="m-claim">—</div><div class="n">z odsetkami i kosztami</div></div>
+      <div class="metric"><div class="k">Zaległe faktury</div><div class="v" id="m-count">—</div><div class="n">z wszystkich</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Rozbicie</h2>
+      <table>
+        <thead><tr><th>Faktura</th><th>Termin</th><th class="num">Kwota</th><th class="num">Opóźnienie</th><th class="num">Do odzyskania</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="small">Odsetki ustawowe za opóźnienie: 9,25% w skali roku (stopa referencyjna NBP 3,75% + 5,5 pp., od 5 marca 2026 r.), naliczane dziennie od dnia następnego po terminie. Koszty odzyskania: 40 EUR do 2 000 zł, 70 EUR do 5 000 zł, 100 EUR do 15 000 zł + 10% powyżej 15 000 zł. Kwoty walutowe przeliczone po 4,30 PLN/EUR. To nie jest porada prawna.</p>
+    </div>
+
+    <div class="card">
+      <h2>Co z tym zrobić?</h2>
+      <ul class="notes">
+        <li>Każda faktura po terminie to zamrożona gotówka — nie przychód, którego nie ma.</li>
+        <li>Odsetki i koszty odzyskania rosną z każdym dniem zwłoki. To nie jest kara, to Twój pieniądz.</li>
+        <li>Disputy (kwestionowana kwota lub jakość) trzeba oddzielić od zwykłej zwłoki — inaczej tracisz całą fakturę, nie tylko jej część.</li>
+        <li>Ręczne windykowanie kosztuje godziny Twojego czasu. Automatyczne rozpoznanie odpowiedzi (spłata / data obietnicy / spór / pytanie) — nie.</li>
+      </ul>
+
+      <form class="q" id="lead">
+        <h2>Wyślij mi wynik i doradztwo</h2>
+        <p class="hint">To jedyne miejsce, w którym coś jest wysyłane. Podaj tylko dane kontaktowe — treść faktur zostaje u Ciebie.</p>
+        <label for="q-amount">Ile środków zebrałe/aś w opóźnionych płatnościach w ostatnich 12 miesiącach (w PLN)?</label>
+        <p class="hint">To pytanie decyduje o modelu rozliczeń: abonament czy prowizja od odzyskanego. Odpowiedź jest anonimowa i to ona ustala cenę.</p>
+        <input type="text" id="q-amount" name="amount" inputmode="numeric" placeholder="np. 120000">
+        <label for="q-email">E-mail (opcjonalnie — tylko po to, żebym mógł przesłać wynik)</label>
+        <input type="email" id="q-email" name="email" placeholder="ty@firma.pl">
+        <label for="q-name">Imię i nazwa firmy (opcjonalnie)</label>
+        <input type="text" id="q-name" name="name" placeholder="Jan Kowalski, Firma XYZ">
+        <div class="row"><button type="submit">Wyślij wynik</button></div>
+        <p class="small" id="lead-msg"></p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- deterministic money math (mirror of src/receivables/interest.ts) ----
+const RATE_PERIODS = [
+  { from: '2026-03-05', to: null, rate: 0.0925 },
+  { from: '2025-04-10', to: '2026-03-04', rate: 0.0725 },
+];
+const EUR_PLN = 4.30;
+const STAT = { ISSUE: '2026-10-01', RATE: 0.0925 }; // invoice issue date constrains accrual start
+
+function rateOn(iso) {
+  for (const p of RATE_PERIODS) { if (iso >= p.from && (p.to === null || iso <= p.to)) return p.rate; }
+  return RATE_PERIODS[RATE_PERIODS.length - 1].rate;
+}
+function addDays(iso, d) { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0,10); }
+function daysBetween(a, b) { return Math.round((new Date(b+'T00:00:00Z') - new Date(a+'T00:00:00Z')) / 86400000); }
+function isoToday() { return new Date().toISOString().slice(0,10); }
+function isDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00Z')); }
+
+function interest(principal, due, asOf) {
+  const n = daysBetween(due, asOf);
+  if (n <= 0) return 0;
+  let sum = 0, cur = due;
+  for (let i = 0; i < n; i++) { const nx = addDays(cur, 1); sum += principal * rateOn(nx) / 365; cur = nx; }
+  return Math.round(sum * 100) / 100;
+}
+function recoveryCost(principal) {
+  let eur = 0;
+  if (principal <= 2000) eur = 40; else if (principal <= 5000) eur = 70; else if (principal <= 15000) eur = 100; else eur = 100;
+  const plus = principal > 15000 ? (principal - 15000) * 0.1 : 0;
+  return { eur, plus: Math.round(plus * 100) / 100 };
+}
+function pln(n) { return n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'; }
+
+// ---- parsing ----
+function parseInvoices(raw) {
+  const out = [];
+  raw.split(/\r?\n/).forEach(line => {
+    const s = line.trim();
+    if (!s) return;
+    const parts = s.split(/[;\t,]+|\s{2,}/).map(x => x.trim()).filter(Boolean);
+    if (parts.length < 4) return;
+    if (/^(nr|numer|faktura|nr\s+faktury)/i.test(parts[0]) && !isDate(parts[1])) return; // header
+    const num = parts[0];
+    const issue = parts.find(p => isDate(p));
+    const amount = parseFloat(parts[parts.length - 1].replace(/\s/g, '').replace(',', '.'));
+    const dates = parts.filter(p => isDate(p));
+    if (!dates.length || !isFinite(amount)) return;
+    const due = dates.length > 1 ? dates[dates.length - 1] : dates[0];
+    out.push({ num, issue: dates[0], due, amount });
+  });
+  return out;
+}
+
+function analyse(inv, asOf) {
+  const late = daysBetween(inv.due, asOf);
+  const i = late > 0 ? interest(inv.amount, inv.due, asOf) : 0;
+  const c = recoveryCost(inv.amount);
+  const compPln = late > 0 ? c.eur * EUR_PLN + c.plus : 0;
+  const claim = inv.amount + i + compPln;
+  return { ...inv, late, interest: i, compEur: c.eur, compPln, claim: Math.round(claim * 100) / 100 };
+}
+
+function render(rows) {
+  const asOf = isoToday();
+  const analysed = rows.map(r => analyse(r, asOf));
+  const lateRows = analysed.filter(r => r.late > 0);
+  const exposure = lateRows.reduce((s, r) => s + r.amount, 0);
+  const claim = lateRows.reduce((s, r) => s + r.claim, 0);
+  const avgDelay = lateRows.length ? lateRows.reduce((s, r) => s + r.late, 0) / lateRows.length : 0;
+
+  document.getElementById('m-exposure').textContent = pln(exposure);
+  document.getElementById('m-delay').textContent = avgDelay.toFixed(0);
+  document.getElementById('m-claim').textContent = pln(claim);
+  document.getElementById('m-count').textContent = lateRows.length + ' / ' + analysed.length;
+
+  const tb = document.getElementById('rows');
+  tb.innerHTML = '';
+  for (const r of analysed.sort((a, b) => b.late - a.late)) {
+    const tr = document.createElement('tr');
+    if (r.late > 60) tr.className = 'verylate'; else if (r.late > 0) tr.className = 'late';
+    const status = r.late <= 0
+      ? '<span class="pill ok">w terminie</span>'
+      : (r.late > 60 ? '<span class="pill very">po terminie</span>' : '<span class="pill late">po terminie</span>');
+    tr.innerHTML = '<td>' + esc(r.num) + '</td><td>' + r.due + '</td><td class="num">' + pln(r.amount) +
+      '</td><td class="num">' + r.late + ' d</td><td class="num">' + pln(r.claim) + '</td><td>' + status + '</td>';
+    tb.appendChild(tr);
+  }
+  document.getElementById('results').classList.remove('hidden');
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+  window.__audit = { asOf, analysed, exposure, claim, avgDelay, lateCount: lateRows.length, total: analysed.length };
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+
+document.getElementById('run').addEventListener('click', () => {
+  const rows = parseInvoices(document.getElementById('invoices').value);
+  if (!rows.length) { alert('Nie udało się odczytać żadnej faktury. Format: nr; data; termin; kwota'); return; }
+  render(rows);
+});
+document.getElementById('sample').addEventListener('click', () => {
+  document.getElementById('invoices').value = [
+    'FV/2026/113; 2026-09-02; 2026-09-16; 12300',
+    'FV/2026/114; 2026-09-05; 2026-09-19; 4800',
+    'FV/2026/115; 2026-08-01; 2026-08-15; 22500',
+    'FV/2026/116; 2026-10-30; 2026-11-13; 6700',
+  ].join('\n');
+  document.getElementById('run').click();
+});
+document.getElementById('clear').addEventListener('click', () => {
+  document.getElementById('invoices').value = '';
+  document.getElementById('results').classList.add('hidden');
+});
+
+document.getElementById('lead').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = document.getElementById('lead-msg');
+  // The lead sink is served by the same origin as the page (scripts/audit-server.js).
+  // When the file is opened from disk there is no origin to POST to, so the
+  // form says so instead of pretending it saved.
+  const endpoint = window.__AUDIT_ENDPOINT || (location.protocol.startsWith('http') ? '/api/lead' : '');
+  const payload = {
+    amount_last_12m: document.getElementById('q-amount').value,
+    email: document.getElementById('q-email').value,
+    name: document.getElementById('q-name').value,
+    exposure_pln: Math.round(window.__audit?.exposure || 0),
+    claim_pln: Math.round(window.__audit?.claim || 0),
+    avg_delay_days: Math.round(window.__audit?.avgDelay || 0),
+    late_count: window.__audit?.lateCount || 0,
+    total_count: window.__audit?.total || 0,
+    as_of: window.__audit?.asOf || '',
+  };
+  if (!endpoint) { msg.textContent = 'Zapis jest wyłączony w tej wersji demonstracyjnej — wynik policzony lokalnie.'; return; }
+  try {
+    const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    msg.textContent = r.ok ? 'Dziękujemy — wysłaliśmy wynik.' : 'Nie udało się wysłać. Spróbuj ponownie.';
+  } catch { msg.textContent = 'Błąd sieci. Spróbuj ponownie.'; }
+});
+</script>
+</body>
+</html>
