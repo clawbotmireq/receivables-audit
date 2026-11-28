@@ -264,6 +264,11 @@ document.getElementById('lead').addEventListener('submit', async (ev) => {
   };
   if (!endpoint) { mailtoFallback(); return; }
   try {
+    // Probe the sink first. On a plain static host /api/lead does not exist
+    // and answering with a 405 in the console is noise; a clean 404 tells us
+    // to use the mailto path straight away.
+    const probe = await fetch('/api/health', { method: 'GET' });
+    if (!probe.ok) { mailtoFallback(); return; }
     const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     if (r.ok) { msg.textContent = 'Dziękujemy — wysłaliśmy wynik.'; return; }
     mailtoFallback();
