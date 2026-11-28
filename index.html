@@ -246,26 +246,26 @@ document.getElementById('lead').addEventListener('submit', async (ev) => {
   // carries the computed numbers.
   const mailtoFallback = () => {
     const body = [
-      'Audyt zaleglosci — wynik',
-      'Srodki zebrane w opoznionych platnosciach (12 mies.): ' + payload.amount_last_12m + ' PLN',
-      'Zamrozone pieniadze: ' + payload.exposure_pln + ' PLN',
+      'Audyt zaległości — wynik',
+      'Środki zebrane w opóźnionych płatnościach (12 mies.): ' + payload.amount_last_12m + ' PLN',
+      'Zamrożone pieniądze: ' + payload.exposure_pln + ' PLN',
       'Do odzyskania (z odsetkami i kosztami): ' + payload.claim_pln + ' PLN',
-      'Srednie opoznienie: ' + payload.avg_delay_days + ' dni',
-      'Zalegle faktury: ' + payload.late_count + ' z ' + payload.total_count,
+      'Średnie opóźnienie: ' + payload.avg_delay_days + ' dni',
+      'Zaległe faktury: ' + payload.late_count + ' z ' + payload.total_count,
       payload.email ? 'E-mail: ' + payload.email : '',
       payload.name ? 'Nazwa: ' + payload.name : '',
     ].filter(Boolean).join('\n');
     const a = document.createElement('a');
-    a.href = 'mailto:emkaminsk@gmail.com?subject=' + encodeURIComponent('Audyt zaleglosci — wynik') +
+    a.href = 'mailto:emkaminsk@gmail.com?subject=' + encodeURIComponent('Audyt zaległości — wynik') +
               '&body=' + encodeURIComponent(body);
     a.textContent = 'Wyślij wynik e-mailem';
-    msg.textContent = 'Bezposredni zapis jest niedostepny na tej stronie — wyslij wynik jednym kliknieciem: ';
+    msg.textContent = 'Bezpośredni zapis jest niedostępny na tej stronie — wyślij wynik jednym kliknięciem: ';
     msg.appendChild(a);
   };
   if (!endpoint) { mailtoFallback(); return; }
   try {
     const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (r.ok) { msg.textContent = 'Dziekujemy — wyslalismy wynik.'; return; }
+    if (r.ok) { msg.textContent = 'Dziękujemy — wysłaliśmy wynik.'; return; }
     mailtoFallback();
   } catch { mailtoFallback(); }
 });
