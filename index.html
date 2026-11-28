@@ -241,11 +241,33 @@ document.getElementById('lead').addEventListener('submit', async (ev) => {
     total_count: window.__audit?.total || 0,
     as_of: window.__audit?.asOf || '',
   };
-  if (!endpoint) { msg.textContent = 'Zapis jest wyłączony w tej wersji demonstracyjnej — wynik policzony lokalnie.'; return; }
+  // Fallback: a prefilled e-mail. A lead is never silently dropped — either
+  // it reaches the sink, or the visitor gets a one-click e-mail that already
+  // carries the computed numbers.
+  const mailtoFallback = () => {
+    const body = [
+      'Audyt zaleglosci — wynik',
+      'Srodki zebrane w opoznionych platnosciach (12 mies.): ' + payload.amount_last_12m + ' PLN',
+      'Zamrozone pieniadze: ' + payload.exposure_pln + ' PLN',
+      'Do odzyskania (z odsetkami i kosztami): ' + payload.claim_pln + ' PLN',
+      'Srednie opoznienie: ' + payload.avg_delay_days + ' dni',
+      'Zalegle faktury: ' + payload.late_count + ' z ' + payload.total_count,
+      payload.email ? 'E-mail: ' + payload.email : '',
+      payload.name ? 'Nazwa: ' + payload.name : '',
+    ].filter(Boolean).join('\n');
+    const a = document.createElement('a');
+    a.href = 'mailto:emkaminsk@gmail.com?subject=' + encodeURIComponent('Audyt zaleglosci — wynik') +
+              '&body=' + encodeURIComponent(body);
+    a.textContent = 'Wyślij wynik e-mailem';
+    msg.textContent = 'Bezposredni zapis jest niedostepny na tej stronie — wyslij wynik jednym kliknieciem: ';
+    msg.appendChild(a);
+  };
+  if (!endpoint) { mailtoFallback(); return; }
   try {
     const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    msg.textContent = r.ok ? 'Dziękujemy — wysłaliśmy wynik.' : 'Nie udało się wysłać. Spróbuj ponownie.';
-  } catch { msg.textContent = 'Błąd sieci. Spróbuj ponownie.'; }
+    if (r.ok) { msg.textContent = 'Dziekujemy — wyslalismy wynik.'; return; }
+    mailtoFallback();
+  } catch { mailtoFallback(); }
 });
 </script>
 </body>
