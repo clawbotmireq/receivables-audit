@@ -81,7 +81,7 @@ FV/2026/115; 2026-08-01; 2026-08-15; 22500"></textarea>
         <thead><tr><th>Faktura</th><th>Termin</th><th class="num">Kwota</th><th class="num">Opóźnienie</th><th class="num">Do odzyskania</th><th>Status</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
-      <p class="small">Odsetki ustawowe za opóźnienie: 9,25% w skali roku (stopa referencyjna NBP 3,75% + 5,5 pp., od 5 marca 2026 r.), naliczane dziennie od dnia następnego po terminie. Koszty odzyskania: 40 EUR do 2 000 zł, 70 EUR do 5 000 zł, 100 EUR do 15 000 zł + 10% powyżej 15 000 zł. Kwoty walutowe przeliczone po 4,30 PLN/EUR. To nie jest porada prawna.</p>
+      <p class="small">Odsetki ustawowe za opóźnienie w transakcjach handlowych: <b>14,00%</b> w I półroczu 2026 r. i <b>13,75%</b> w II półroczu 2026 r. w skali roku (stopa referencyjna NBP 3,75% + 10 pp., art. 4 pkt 3 i art. 11b ustawy o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych), naliczane dziennie od dnia następnego po terminie. Rekompensata za koszty odzyskiwania należności (art. 10 ust. 1): 40 EUR do 5 000 zł, 70 EUR od 5 000 do 50 000 zł, 100 EUR od 50 000 zł — przeliczana po kursie NBP z ostatniego dnia roboczego miesiąca poprzedzającego miesiąc wymagalności. To nie jest porada prawna.</p>
     </div>
 
     <div class="card">
@@ -112,12 +112,29 @@ FV/2026/115; 2026-08-01; 2026-08-15; 22500"></textarea>
 
 <script>
 // ---- deterministic money math (mirror of src/receivables/interest.ts) ----
+// Commercial transactions (B2B between entrepreneurs): art. 4 pkt 3 and
+// art. 11b of the Act of 8 March 2013 -> NBP reference rate + 10 pp, fixed
+// on 1 January and 1 July. NOT the art. 481 § 2 k.c. consumer rate.
 const RATE_PERIODS = [
-  { from: '2026-03-05', to: null, rate: 0.0925 },
-  { from: '2025-04-10', to: '2026-03-04', rate: 0.0725 },
+  { from: '2026-01-01', to: '2026-06-30', rate: 0.14 },
+  { from: '2026-07-01', to: null, rate: 0.1375 },
 ];
-const EUR_PLN = 4.30;
-const STAT = { ISSUE: '2026-10-01', RATE: 0.0925 }; // invoice issue date constrains accrual start
+// NBP EUR mid-rates, last business day of each month. art. 10 ust. 1a of
+// the Act requires the rate of the month PRECEDING the month in which the
+// payment fell due — not today's rate and not a flat planning rate.
+const EUR_BY_MONTH = {
+  '2026-01': 4.2131, '2026-02': 4.2233, '2026-03': 4.2894, '2026-04': 4.2589,
+  '2026-05': 4.2322, '2026-06': 4.2963, '2026-07': 4.3128, '2026-08': 4.3264,
+  '2026-09': 4.3672, '2026-10': 4.3955, '2026-11': 4.4732,
+};
+function eurRateFor(dueIso) {
+  const d = new Date(dueIso + 'T00:00:00Z');
+  const prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1));
+  const key = prev.getUTCFullYear() + '-' + String(prev.getUTCMonth() + 1).padStart(2, '0');
+  const r = EUR_BY_MONTH[key];
+  return r === undefined ? null : r;
+}
+const STAT = { ISSUE: '2026-10-01', RATE: 0.14 }; // invoice issue date constrains accrual start
 
 function rateOn(iso) {
   for (const p of RATE_PERIODS) { if (iso >= p.from && (p.to === null || iso <= p.to)) return p.rate; }
@@ -136,10 +153,15 @@ function interest(principal, due, asOf) {
   return Math.round(sum * 100) / 100;
 }
 function recoveryCost(principal) {
-  let eur = 0;
-  if (principal <= 2000) eur = 40; else if (principal <= 5000) eur = 70; else if (principal <= 15000) eur = 100; else eur = 100;
-  const plus = principal > 15000 ? (principal - 15000) * 0.1 : 0;
-  return { eur, plus: Math.round(plus * 100) / 100 };
+  // art. 10 ust. 1 of the Act of 8 March 2013:
+  //   1) 40 euro  - gdy wartość NIE PRZEKRACZA 5000 złotych
+  //   2) 70 euro  - gdy wartość jest WYŻSZA NIŻ 5000, ale NIŻSZA NIŻ 50 000 złotych
+  //   3) 100 euro - gdy wartość jest RÓWNA LUB WYŻSZA OD 50 000 złotych
+  // No percentage component (that was the old art. 481^3 k.c. scale).
+  let eur = 40;
+  if (principal >= 50000) eur = 100;
+  else if (principal > 5000) eur = 70;
+  return { eur, plus: 0 };
 }
 function pln(n) { return n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'; }
 
@@ -167,7 +189,10 @@ function analyse(inv, asOf) {
   const late = daysBetween(inv.due, asOf);
   const i = late > 0 ? interest(inv.amount, inv.due, asOf) : 0;
   const c = recoveryCost(inv.amount);
-  const compPln = late > 0 ? c.eur * EUR_PLN + c.plus : 0;
+  const rate = eurRateFor(inv.due);
+  // Art. 10: the entitlement arises on the day the creditor acquires the
+  // right to interest, so a not-yet-due invoice carries no compensation.
+  const compPln = (late > 0 && rate !== null) ? c.eur * rate + c.plus : 0;
   const claim = inv.amount + i + compPln;
   return { ...inv, late, interest: i, compEur: c.eur, compPln, claim: Math.round(claim * 100) / 100 };
 }
