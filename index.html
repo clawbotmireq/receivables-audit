@@ -55,10 +55,11 @@
   <div class="card">
     <h2>Twoje faktury</h2>
     <label for="invoices">Wklej dane faktur</label>
-    <p class="hint">Jedna faktura w wierszu, rozdzielone średnikiem lub tabulatorem: <b>nr faktury; data wystawienia; termin płatności; kwota brutto PLN</b>. Nagłówek jest opcjonalny.</p>
+    <p class="hint">Jedna faktura w wierszu, rozdzielone średnikiem lub tabulatorem: <b>nr faktury; data wystawienia; termin płatności; kwota brutto PLN</b>. Opcjonalny piąty kolumna to <b>rodzaj roszczenia</b> (towar / dzielo / usługa / przewoz / inne) — zmienia termin przedawnienia. Nagłówek jest opcjonalny.</p>
     <textarea id="invoices" placeholder="FV/2026/113; 2026-09-02; 2026-09-16; 12300
 FV/2026/114; 2026-09-05; 2026-09-19; 4800
-FV/2026/115; 2026-08-01; 2026-08-15; 22500"></textarea>
+FV/2026/115; 2026-08-01; 2026-08-15; 22500
+FV/2024/070; 2024-05-10; 2024-06-15; 40000; towar"></textarea>
     <div class="row">
       <button id="run">Oblicz</button>
       <button class="ghost" id="sample">Wczytaj przykład</button>
@@ -73,15 +74,16 @@ FV/2026/115; 2026-08-01; 2026-08-15; 22500"></textarea>
       <div class="metric"><div class="k">Średnie opóźnienie</div><div class="v" id="m-delay">—</div><div class="n">dni</div></div>
       <div class="metric"><div class="k">Do odzyskania</div><div class="v" id="m-claim">—</div><div class="n">z odsetkami i kosztami</div></div>
       <div class="metric"><div class="k">Zaległe faktury</div><div class="v" id="m-count">—</div><div class="n">z wszystkich</div></div>
+      <div class="metric"><div class="k">Do przedawnienia w 90 dni</div><div class="v" id="m-expiring">—</div><div class="n">przestaje być dochodne</div></div>
     </div>
 
     <div class="card">
       <h2>Rozbicie</h2>
       <table>
-        <thead><tr><th>Faktura</th><th>Termin</th><th class="num">Kwota</th><th class="num">Opóźnienie</th><th class="num">Do odzyskania</th><th>Status</th></tr></thead>
+        <thead><tr><th>Faktura</th><th>Termin</th><th class="num">Kwota</th><th class="num">Opóźnienie</th><th class="num">Do odzyskania</th><th>Status</th><th>Przedawnienie</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
-      <p class="small">Odsetki ustawowe za opóźnienie w transakcjach handlowych: <b>14,00%</b> w I półroczu 2026 r. i <b>13,75%</b> w II półroczu 2026 r. w skali roku (stopa referencyjna NBP 3,75% + 10 pp., art. 4 pkt 3 i art. 11b ustawy o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych), naliczane dziennie od dnia następnego po terminie. Rekompensata za koszty odzyskiwania należności (art. 10 ust. 1): 40 EUR do 5 000 zł, 70 EUR od 5 000 do 50 000 zł, 100 EUR od 50 000 zł — przeliczana po kursie NBP z ostatniego dnia roboczego miesiąca poprzedzającego miesiąc wymagalności. To nie jest porada prawna.</p>
+      <p class="small">Odsetki ustawowe za opóźnienie w transakcjach handlowych: <b>14,00%</b> w I półroczu 2026 r. i <b>13,75%</b> w II półroczu 2026 r. w skali roku (stopa referencyjna NBP 3,75% + 10 pp., art. 4 pkt 3 i art. 11b ustawy o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych), naliczane dziennie od dnia następnego po terminie. Rekompensata za koszty odzyskiwania należności (art. 10 ust. 1): 40 EUR do 5 000 zł, 70 EUR od 5 000 do 50 000 zł, 100 EUR od 50 000 zł — przeliczana po kursie NBP z ostatniego dnia roboczego miesiąca poprzedzającego miesiąc wymagalności. <b>Przedawnienie</b> (art. 118, 554, 646, 751, 792 k.c.): sprzedaż towarów, umowa o dzieło i usługi zawodowe — 2 lata, koniec terminu na ostatni dzień roku kalendarzowego (art. 118 zd. 2); inne roszczenia z działalności gospodarczej — 3 lata; przewoz i spedycja — 1 rok. Wezwanie do zapłaty <b>nie</b> przerywa biegu przedawnienia — przerwie go dopiero <b>uznanie długu</b> przez dłużnika (art. 123 § 1 pkt 2 k.c.) albo czynność przed sądem, a potem termin biegnie od nowa (art. 124 § 1 k.c.). To nie jest porada prawna.</p>
     </div>
 
     <div class="card">
@@ -189,6 +191,62 @@ function daysBetween(a, b) { return Math.round((new Date(b+'T00:00:00Z') - new D
 function isoToday() { return new Date().toISOString().slice(0,10); }
 function isDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00Z')); }
 
+// ---- limitation clock (mirror of src/receivables/limitation.ts) ----
+// Bieg przedawnienia. The periods come from the STATUTE, not from a market
+// article:
+//   art. 118 k.c.  — 3 years for claims related to running a business,
+//                     6 years otherwise; the end of the term falls on the
+//                     LAST DAY OF THE CALENDAR YEAR unless the term is
+//                     shorter than two years.
+//   art. 554 k.c.  — sale of goods by a business: 2 years.
+//   art. 646 k.c.  — contract for work (umowa o dzieło): 2 years.
+//   art. 751 pkt 1 k.c. — professional services: 2 years.
+//   art. 792 k.c.  — carriage of goods: 1 year (no calendar-year rule).
+//   art. 803 k.c.  — forwarding: 1 year.
+//   art. 123 § 1 pkt 2 k.c. — the debtor's ACKNOWLEDGEMENT of the debt
+//                     interrupts the term; art. 124 § 1 makes it run again
+//                     from the start.
+//
+// SOURCE: Dz.U. 2026 poz. 795 (current consolidated text of the Kodeks
+// cywilny). Every excerpt is verified verbatim by
+// scripts/statute-source-check.js.
+//
+// WHY THIS IS ON THE PAGE (2026-12-07): the page told the buyer how much
+// was OVERDUE. It did not say how long the creditor could still enforce it.
+// Those are different numbers, and the second one is the urgent one — an
+// invoice worth 40 000 zł that expires on 31 December is worth nothing in
+// February.
+const LIMITATION_RULES = {
+  goods:                 { years: 2, endOfCalendarYear: true,  label: 'sprzedaż towarów',        statute: 'art. 554 k.c.' },
+  work_contract:         { years: 2, endOfCalendarYear: true,  label: 'umowa o dzieło',          statute: 'art. 646 k.c.' },
+  professional_services: { years: 2, endOfCalendarYear: true,  label: 'usługi zawodowe',         statute: 'art. 751 pkt 1 k.c.' },
+  carriage:              { years: 1, endOfCalendarYear: false, label: 'przewoz rzeczy',           statute: 'art. 792 k.c.' },
+  forwarding:            { years: 1, endOfCalendarYear: false, label: 'spedycja',                statute: 'art. 803 k.c.' },
+  other_business:        { years: 3, endOfCalendarYear: true,  label: 'inne (działalność gosp.)', statute: 'art. 118 k.c.' },
+};
+// Polish labels accepted in the optional 5th column of the input.
+const LIMITATION_KIND_ALIASES = {
+  'towar': 'goods', 'towary': 'goods', 'sprzedaz': 'goods', 'sprzedaż': 'goods', 'goods': 'goods',
+  'dzielo': 'work_contract', 'roboty': 'work_contract', 'umowa o dziele': 'work_contract', 'work': 'work_contract',
+  'usluga': 'professional_services', 'usługa': 'professional_services', 'uslugi': 'professional_services', 'usługi': 'professional_services',
+  'zlecenie': 'professional_services', 'services': 'professional_services',
+  'przewoz': 'carriage', 'przewoz': 'carriage', 'transport': 'carriage', 'carriage': 'carriage',
+  'spedycja': 'forwarding', 'forwarding': 'forwarding',
+  'inne': 'other_business', 'other': 'other_business', 'inne roszczenia': 'other_business',
+};
+function limitationFor(dueIso, kind, asOf) {
+  const rule = LIMITATION_RULES[kind] || LIMITATION_RULES.goods;
+  const start = new Date(dueIso + 'T00:00:00Z');
+  const end = new Date(start.getTime());
+  end.setUTCFullYear(end.getUTCFullYear() + rule.years);
+  let expiresOn = end.toISOString().slice(0, 10);
+  // art. 118 zd. 2 — the end of the term falls on the last day of the
+  // calendar year, UNLESS the term is shorter than two years.
+  if (rule.endOfCalendarYear) expiresOn = expiresOn.slice(0, 4) + '-12-31';
+  const daysLeft = daysBetween(asOf, expiresOn);
+  return { expiresOn, daysLeft, expired: asOf > expiresOn, rule };
+}
+
 function interest(principal, due, asOf) {
   const n = daysBetween(due, asOf);
   if (n <= 0) return 0;
@@ -219,12 +277,28 @@ function parseInvoices(raw) {
     if (parts.length < 4) return;
     if (/^(nr|numer|faktura|nr\s+faktury)/i.test(parts[0]) && !isDate(parts[1])) return; // header
     const num = parts[0];
-    const issue = parts.find(p => isDate(p));
-    const amount = parseFloat(parts[parts.length - 1].replace(/\s/g, '').replace(',', '.'));
     const dates = parts.filter(p => isDate(p));
-    if (!dates.length || !isFinite(amount)) return;
+    if (!dates.length) return;
     const due = dates.length > 1 ? dates[dates.length - 1] : dates[0];
-    out.push({ num, issue: dates[0], due, amount });
+    // The amount is the LAST part that parses as a number. This must not
+    // simply be the last part: the optional 5th column (the kind of claim)
+    // comes after the amount, and taking the last part blindly read "towar"
+    // as the amount and silently dropped the invoice.
+    let amount = NaN;
+    for (let i = parts.length - 1; i >= 1; i--) {
+      const v = parseFloat(parts[i].replace(/\s/g, '').replace(',', '.'));
+      if (isFinite(v)) { amount = v; break; }
+    }
+    if (!isFinite(amount)) return;
+    // Optional kind column: the claim type, which decides the limitation
+    // period. Without it we assume goods (2 years, art. 554 k.c.) — the most
+    // common B2B case and the shortest of the everyday periods.
+    let kind = 'goods';
+    for (const p of parts) {
+      const key = p.toLowerCase().trim();
+      if (LIMITATION_KIND_ALIASES[key]) { kind = LIMITATION_KIND_ALIASES[key]; break; }
+    }
+    out.push({ num, issue: dates[0], due, amount, kind });
   });
   return out;
 }
@@ -238,7 +312,8 @@ function analyse(inv, asOf) {
   // right to interest, so a not-yet-due invoice carries no compensation.
   const compPln = (late > 0 && rate !== null) ? c.eur * rate + c.plus : 0;
   const claim = inv.amount + i + compPln;
-  return { ...inv, late, interest: i, compEur: c.eur, compPln, claim: Math.round(claim * 100) / 100 };
+  const lim = limitationFor(inv.due, inv.kind, asOf);
+  return { ...inv, late, interest: i, compEur: c.eur, compPln, claim: Math.round(claim * 100) / 100, lim };
 }
 
 function render(rows) {
@@ -254,6 +329,16 @@ function render(rows) {
   document.getElementById('m-claim').textContent = pln(claim);
   document.getElementById('m-count').textContent = lateRows.length + ' / ' + analysed.length;
 
+  // How much stops being enforceable within 90 days. This is the number
+  // that turns an old invoice from a nuisance into an emergency.
+  const expiringRows = analysed.filter(r => !r.lim.expired && r.lim.daysLeft >= 0 && r.lim.daysLeft <= 90);
+  const expiring = expiringRows.reduce((s, r) => s + r.amount, 0);
+  const el = document.getElementById('m-expiring');
+  if (el) {
+    el.textContent = expiring > 0 ? pln(expiring) : '—';
+    el.style.color = expiring > 0 ? '#b42318' : '';
+  }
+
   const tb = document.getElementById('rows');
   tb.innerHTML = '';
   for (const r of analysed.sort((a, b) => b.late - a.late)) {
@@ -262,8 +347,17 @@ function render(rows) {
     const status = r.late <= 0
       ? '<span class="pill ok">w terminie</span>'
       : (r.late > 60 ? '<span class="pill very">po terminie</span>' : '<span class="pill late">po terminie</span>');
+    let limCell;
+    if (r.lim.expired) {
+      limCell = '<span class="pill very">przedawniona</span>';
+    } else if (r.lim.daysLeft <= 90) {
+      limCell = '<span class="pill very">' + r.lim.expiresOn + ' (' + r.lim.daysLeft + ' d)</span>';
+    } else {
+      limCell = r.lim.expiresOn;
+    }
     tr.innerHTML = '<td>' + esc(r.num) + '</td><td>' + r.due + '</td><td class="num">' + pln(r.amount) +
-      '</td><td class="num">' + r.late + ' d</td><td class="num">' + pln(r.claim) + '</td><td>' + status + '</td>';
+      '</td><td class="num">' + r.late + ' d</td><td class="num">' + pln(r.claim) + '</td><td>' + status +
+      '</td><td>' + limCell + '</td>';
     tb.appendChild(tr);
   }
   document.getElementById('results').classList.remove('hidden');
@@ -284,6 +378,7 @@ document.getElementById('sample').addEventListener('click', () => {
     'FV/2026/114; 2026-09-05; 2026-09-19; 4800',
     'FV/2026/115; 2026-08-01; 2026-08-15; 22500',
     'FV/2026/116; 2026-10-30; 2026-11-13; 6700',
+    'FV/2024/070; 2024-05-10; 2024-06-15; 40000; towar',
   ].join('\n');
   document.getElementById('run').click();
 });
